@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Zamość → Szwajcaria | Bogośka Express</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      background: #101824;
+      color: #f4f7fb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      height: 100vh;
+      max-height: 860px;
+      background: #1d2a3a;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.65);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* HUD */
+    #hud {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(16,24,36,0.92) 0%, rgba(16,24,36,0.6) 75%, rgba(16,24,36,0) 100%);
+      z-index: 10;
+    }
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      backdrop-filter: blur(4px);
+    }
+    .bar-wrap {
+      width: 72px;
+      height: 8px;
+      background: rgba(0,0,0,0.45);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.15s;
+    }
+    #fuel-fill { background: linear-gradient(90deg, #ef4444, #f59e0b, #22c55e); width: 100%; }
+    #dist-fill { background: linear-gradient(90deg, #38bdf8, #a78bfa); width: 0%; }
+    #passengers-hud {
+      display: flex;
+      gap: 5px;
+      width: 100%;
+    }
+    .p-slot {
+      flex: 1;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 2px;
+      border-radius: 7px;
+      background: rgba(0,0,0,0.35);
+      border: 1px dashed rgba(255,255,255,0.3);
+      color: rgba(255,255,255,0.5);
+      transition: all 0.25s;
+    }
+    .p-slot.onboard {
+      background: rgba(34,197,94,0.28);
+      border: 1px solid #4ade80;
+      color: #dcfce7;
+      transform: scale(1.03);
+    }
+
+    /* Coffee Popup - Bogośka */
+    #bogoska-popup {
+      position: absolute;
+      top: 105px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.5);
+      opacity: 0;
+      pointer-events: none;
+      background: #fffdf7;
+      color: #1e293b;
+      border: 3px solid #f59e0b;
+      border-radius: 18px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+      transition: transform 0.22s cubic-bezier(.18,1.3,.4,1), opacity 0.2s;
+      z-index: 25;
+      min-width: 240px;
+    }
+    #bogoska-popup.show {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+    #bogoska-popup svg {
+      width: 68px;
+      height: 68px;
+      flex-shrink: 0;
+    }
+    .popup-text strong {
+      display: block;
+      font-size: 14px;
+      color: #b45309;
+    }
+    .popup-text span {
+      font-size: 12px;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    /* Toast */
+    #toast {
+      position: absolute;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15,23,42,0.92);
+      border: 1px solid #38bdf8;
+      color: #e0f2fe;
+      padding: 7px 14px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 20;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Controls */
+    #touch-controls {
+      position: absolute;
+      bottom: 14px; left: 14px; right: 14px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .ctrl-btn {
+      pointer-events: auto;
+      width: 68px;
+      height: 60px;
+      border-radius: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      background: rgba(15,23,42,0.55);
+      color: #fff;
+      font-size: 26px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .ctrl-btn:active { background: rgba(56,189,248,0.6); transform: scale(0.95); }
+
+    /* Overlay screens */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15,23,42,0.88);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 24px;
+      z-index: 30;
+    }
+    .overlay.hidden { display: none; }
+    .badge {
+      background: #e2e8f0;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 99px;
+      letter-spacing: 0.6px;
+      margin-bottom: 10px;
+    }
+    .overlay h1 {
+      font-size: 28px;
+      margin-bottom: 6px;
+      color: #f8fafc;
+    }
+    .overlay p {
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      margin-bottom: 14px;
+      max-width: 340px;
+    }
+    .crew-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    .crew-chip {
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 4px 10px;
+      border-radius: 99px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 28px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(37,99,235,0.45);
+    }
+    .btn-primary:active { transform: scale(0.97); }
+    .tiny-note { font-size: 11px; color: #94a3b8; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <div class="hud-row">
+        <div class="pill">👩‍🦰 Bogośka</div>
+        <div class="pill">
+          ⛽
+          <div class="bar-wrap"><div id="fuel-fill" class="bar-fill"></div></div>
+        </div>
+        <div class="pill">
+          🇨🇭 <span id="km-text">0/1200 km</span>
+        </div>
+      </div>
+      <div id="passengers-hud">
+        <div class="p-slot" id="slot-Gabriel">⛷️ Gabriel</div>
+        <div class="p-slot" id="slot-Darcun">⛷️ Darcun</div>
+        <div class="p-slot" id="slot-Okika">⛷️ Okika</div>
+        <div class="p-slot" id="slot-Szymon">⛷️ Szymon</div>
+      </div>
+    </div>
+
+    <!-- Cartoon portrait of Bogośka with bulging eyes on coffee -->
+    <div id="bogoska-popup">
+      <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+        <!-- Hair back (curly brown) -->
+        <circle cx="32" cy="48" r="18" fill="#5b341e"/>
+        <circle cx="88" cy="48" r="18" fill="#5b341e"/>
+        <circle cx="28" cy="70" r="17" fill="#4e2c18"/>
+        <circle cx="92" cy="70" r="17" fill="#4e2c18"/>
+        <circle cx="42" cy="28" r="16" fill="#633a22"/>
+        <circle cx="78" cy="28" r="16" fill="#633a22"/>
+        <circle cx="60" cy="22" r="16" fill="#5b341e"/>
+        <!-- Face -->
+        <ellipse cx="60" cy="60" rx="30" ry="34" fill="#f7cfb0"/>
+        <!-- Blush -->
+        <ellipse cx="39" cy="69" rx="6" ry="4" fill="#f48fb1" opacity="0.55"/>
+        <ellipse cx="81" cy="69" rx="6" ry="4" fill="#f48fb1" opacity="0.55"/>
+        <!-- Bulging eyes! -->
+        <circle cx="46" cy="52" r="11.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"/>
+        <circle cx="74" cy="52" r="11.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"/>
+        <circle cx="47" cy="52" r="4" fill="#1e293b"/>
+        <circle cx="73" cy="52" r="4" fill="#1e293b"/>
+        <circle cx="45" cy="49.5" r="1.5" fill="#ffffff"/>
+        <circle cx="71" cy="49.5" r="1.5" fill="#ffffff"/>
+        <!-- Raised happy eyebrows -->
+        <path d="M35 37 Q46 31 55 37" stroke="#4a2815" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M65 37 Q74 31 85 37" stroke="#4a2815" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- Huge excited smile -->
+        <path d="M42 74 Q60 95 78 74 Z" fill="#b91c1c" stroke="#1e293b" stroke-width="2"/>
+        <path d="M46 75 L74 75 L71 80 L49 80 Z" fill="#ffffff"/>
+        <!-- Coffee cup -->
+        <rect x="82" y="78" width="22" height="26" rx="4" fill="#f59e0b" stroke="#1e293b" stroke-width="2"/>
+        <path d="M104 83 Q113 83 113 91 Q113 99 104 99" stroke="#f59e0b" stroke-width="3.5" fill="none"/>
+        <path d="M88 73 Q86 67 90 63" stroke="#94a3b8" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path d="M96 73 Q94 67 98 63" stroke="#94a3b8" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <!-- Sparkles -->
+        <text x="8" y="34" font-size="16">✨</text>
+        <text x="96" y="28" font-size="14">⚡</text>
+      </svg>
+      <div class="popup-text">
+        <strong>BOGOŚKA + KAWA! ☕</strong>
+        <span>Oczy jak 5 zł! Pełen gaz!</span>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <div id="touch-controls">
+      <button class="ctrl-btn" id="btn-left" aria-label="Lewo">◀</button>
+      <button class="ctrl-btn" id="btn-right" aria-label="Prawo">▶</button>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+      <div class="badge">2 STYCZNIA • WOLNE 4 MIEJSCA</div>
+      <h1>Zamość → Szwajcaria</h1>
+      <p>Kierowca: <strong>Bogośka</strong>. Omijaj auta, pachołki i lód. Łap <strong>kawę ☕</strong>, <strong>paliwo ⛽</strong> oraz zbieraj narciarzy po drodze!</p>
+      <div class="crew-list">
+        <span class="crew-chip">⛷️ Gabriel</span>
+        <span class="crew-chip">⛷️ Darcun</span>
+        <span class="crew-chip">⛷️ Okika</span>
+        <span class="crew-chip">⛷️ Szymon</span>
+      </div>
+      <button class="btn-primary" id="start-btn">Ruszamy w Alpy!</button>
+      <div class="tiny-note">Sterowanie: strzałki / A-D lub przyciski na ekranie</div>
+    </div>
+
+    <!-- End Screen -->
+    <div id="end-screen" class="overlay hidden">
+      <div class="badge" id="end-badge">KONIEC TRASY</div>
+      <h1 id="end-title">Dojechaliście!</h1>
+      <p id="end-desc"></p>
+      <button class="btn-primary" id="restart-btn">Jedź jeszcze raz</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('game-container');
+
+    let W = 0, H = 0, roadX = 0, roadW = 0, laneW = 0;
+    function resize() {
+      W = container.clientWidth;
+      H = container.clientHeight;
+      canvas.width = W;
+      canvas.height = H;
+      roadW = Math.min(W * 0.8, 340);
+      roadX = (W - roadW) / 2;
+      laneW = roadW / 3;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Audio (Web Audio API)
+    let audioCtx = null;
+    function playTone(freq, dur, type = 'sine', vol = 0.08) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    // Game state
+    const TARGET_KM = 1200;
+    const PASSENGERS = [
+      { name: 'Gabriel', color: '#ef4444', hat: '#facc15', spawnKm: 180 },
+      { name: 'Darcun', color: '#3b82f6', hat: '#f97316', spawnKm: 420 },
+      { name: 'Okika', color: '#ec4899', hat: '#a855f7', spawnKm: 680 },
+      { name: 'Szymon', color: '#10b981', hat: '#06b6d4', spawnKm: 920 }
+    ];
+
+    let state = {
+      running: false,
+      km: 0,
+      fuel: 100,
+      speed: 310,
+      baseSpeed: 310,
+      boostTimer: 0,
+      slipTimer: 0,
+      lane: 1,
+      playerX: 0,
+      scroll: 0,
+      entities: [],
+      snow: [],
+      pickedUp: new Set(),
+      spawnedPassengers: new Set(),
+      spawnTimer: 0,
+      coffeeCount: 0,
+      hits: 0,
+      lastTime: 0
+    };
+
+    // Snowflakes
+    for (let i = 0; i < 45; i++) {
+      state.snow.push({
+        x: Math.random() * 440,
+        y: Math.random() * 860,
+        r: 1 + Math.random() * 2.5,
+        s: 40 + Math.random() * 60
+      });
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 1900);
+    }
+
+    function showBogoskaPopup() {
+      const p = document.getElementById('bogoska-popup');
+      p.classList.add('show');
+      clearTimeout(p._timer);
+      p._timer = setTimeout(() => p.classList.remove('show'), 1900);
+    }
+
+    function laneCenter(l) {
+      return roadX + laneW * l + laneW / 2;
+    }
+
+    function resetGame() {
+      state.running = true;
+      state.km = 0;
+      state.fuel = 100;
+      state.speed = 310;
+      state.baseSpeed = 310;
+      state.boostTimer = 0;
+      state.slipTimer = 0;
+      state.lane = 1;
+      state.playerX = laneCenter(1);
+      state.entities = [];
+      state.pickedUp = new Set();
+      state.spawnedPassengers = new Set();
+      state.spawnTimer = 0.6;
+      state.coffeeCount = 0;
+      state.hits = 0;
+      state.lastTime = performance.now();
+
+      PASSENGERS.forEach(p => {
+        document.getElementById('slot-' + p.name).classList.remove('onboard');
+      });
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('end-screen').classList.add('hidden');
+      updateHUD();
+      requestAnimationFrame(loop);
+    }
+
+    function moveLane(dir) {
+      if (!state.running) return;
+      state.lane = Math.max(0, Math.min(2, state.lane + dir));
+      playTone(220, 0.05, 'triangle', 0.04);
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLane(-1);
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveLane(1);
+    });
+    document.getElementById('btn-left').addEventListener('pointerdown', e => { e.preventDefault(); moveLane(-1); });
+    document.getElementById('btn-right').addEventListener('pointerdown', e => { e.preventDefault(); moveLane(1); });
+
+    // Swipe support
+    let touchStartX = null;
+    canvas.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, { passive: true });
+    canvas.addEventListener('touchend', e => {
+      if (touchStartX === null) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      if (Math.abs(dx) > 28) moveLane(dx > 0 ? 1 : -1);
+      touchStartX = null;
+    }, { passive: true });
+
+    document.getElementById('start-btn').addEventListener('click', resetGame);
+    document.getElementById('restart-btn').addEventListener('click', resetGame);
+
+    function spawnEntity() {
+      const lane = Math.floor(Math.random() * 3);
+      const r = Math.random();
+      let type = 'car';
+      if (r < 0.24) type = 'cone';
+      else if (r < 0.36) type = 'ice';
+      else if (r < 0.50) type = 'coffee';
+      else if (r < 0.65) type = 'fuel';
+
+      state.entities.push({
+        type,
+        lane,
+        x: laneCenter(lane),
+        y: -70,
+        w: type === 'car' ? 46 : 36,
+        h: type === 'car' ? 76 : 36,
+        color: ['#b91c1c', '#1d4ed8', '#f59e0b', '#e2e8f0'][Math.floor(Math.random() * 4)]
+      });
+    }
+
+    function updateHUD() {
+      document.getElementById('fuel-fill').style.width = Math.max(0, Math.min(100, state.fuel)) + '%';
+      document.getElementById('km-text').textContent = Math.floor(state.km) + '/' + TARGET_KM + ' km';
+    }
+
+    function endGame(won, reason) {
+      state.running = false;
+      const endScreen = document.getElementById('end-screen');
+      document.getElementById('end-badge').textContent = won ? 'META • SZWAJCARIA 🇨🇭' : 'PRZERWANA TRASA';
+      document.getElementById('end-title').textContent = won ? 'Bogośka dowiozła ekipę!' : reason;
+      const crewNames = Array.from(state.pickedUp);
+      const crewText = crewNames.length > 0 ? crewNames.join(', ') : 'brak pasażerów';
+      document.getElementById('end-desc').textContent =
+        `Przejechano ${Math.floor(state.km)} km • Kawki Bogośki: ${state.coffeeCount} • Na pokładzie (${crewNames.length}/4): ${crewText}.`;
+      endScreen.classList.remove('hidden');
+      if (won) playTone(523, 0.2, 'triangle', 0.12);
+    }
+
+    function update(dt) {
+      // Speed & timers
+      if (state.boostTimer > 0) state.boostTimer -= dt;
+      if (state.slipTimer > 0) state.slipTimer -= dt;
+      const targetSpeed = state.baseSpeed + (state.boostTimer > 0 ? 180 : 0) + (state.km / TARGET_KM) * 140;
+      state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 4);
+
+      state.scroll += state.speed * dt;
+      state.km += (state.speed * dt) * 0.11;
+      state.fuel -= dt * (state.boostTimer > 0 ? 3.1 : 2.3);
+
+      // Smooth player X
+      const targetX = laneCenter(state.lane);
+      const steerFactor = state.slipTimer > 0 ? 4.5 : 14;
+      state.playerX += (targetX - state.playerX) * Math.min(1, dt * steerFactor);
+
+      // Spawn passengers
+      PASSENGERS.forEach(p => {
+        if (state.km >= p.spawnKm && !state.spawnedPassengers.has(p.name)) {
+          state.spawnedPassengers.add(p.name);
+          const lane = Math.floor(Math.random() * 3);
+          state.entities.push({
+            type: 'passenger',
+            name: p.name,
+            color: p.color,
+            hat: p.hat,
+            lane,
+            x: laneCenter(lane),
+            y: -70,
+            w: 44,
+            h: 48
+          });
+        }
+      });
+
+      // Spawn obstacles & items
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0) {
+        spawnEntity();
+        state.spawnTimer = Math.max(0.45, 0.98 - (state.km / TARGET_KM) * 0.42);
+      }
+
+      // Move entities & collision
+      const py = H - 155;
+      const pw = 48, ph = 84;
+      for (let i = state.entities.length - 1; i >= 0; i--) {
+        const e = state.entities[i];
+        e.y += state.speed * (e.type === 'car' ? 0.62 : 1.0) * dt;
+
+        const hit = Math.abs(e.x - state.playerX) < (pw + e.w) * 0.42 &&
+                    Math.abs(e.y - py) < (ph + e.h) * 0.42;
+        if (hit) {
+          if (e.type === 'coffee') {
+            state.boostTimer = 2.6;
+            state.coffeeCount++;
+            state.fuel = Math.min(100, state.fuel + 8);
+            showBogoskaPopup();
+            playTone(660, 0.14, 'square', 0.06);
+          } else if (e.type === 'fuel') {
+            state.fuel = Math.min(100, state.fuel + 30);
+            showToast('⛽ +30% paliwa!');
+            playTone(440, 0.12, 'triangle', 0.07);
+          } else if (e.type === 'passenger') {
+            state.pickedUp.add(e.name);
+            document.getElementById('slot-' + e.name).classList.add('onboard');
+            showToast(`⛷️ ${e.name} wsiadł do busa!`);
+            playTone(587, 0.18, 'triangle', 0.09);
+          } else if (e.type === 'ice') {
+            state.slipTimer = 1.6;
+            showToast('🧊 Ślisko! Uważaj!');
+            playTone(180, 0.18, 'sawtooth', 0.05);
+          } else if (e.type === 'car' || e.type === 'cone') {
+            state.fuel -= e.type === 'car' ? 22 : 12;
+            state.hits++;
+            showToast(e.type === 'car' ? '💥 Stłuczka! -22% paliwa' : '⚠️ Pachołek! -12% paliwa');
+            playTone(110, 0.25, 'sawtooth', 0.09);
+          }
+          state.entities.splice(i, 1);
+          continue;
+        }
+        if (e.y > H + 100) state.entities.splice(i, 1);
+      }
+
+      // Snow
+      state.snow.forEach(s => {
+        s.y += (s.s + state.speed * 0.25) * dt;
+        s.x += Math.sin(s.y * 0.02) * 18 * dt;
+        if (s.y > H) { s.y = -10; s.x = Math.random() * W; }
+      });
+
+      updateHUD();
+      if (state.fuel <= 0) endGame(false, 'Skończyło się paliwo!');
+      else if (state.km >= TARGET_KM) endGame(true, '');
+    }
+
+    function drawRoad() {
+      // Winter sides
+      ctx.fillStyle = '#d7e6f5';
+      ctx.fillRect(0, 0, W, H);
+      // Pine trees on sides
+      const treeSpacing = 120;
+      const offset = state.scroll % treeSpacing;
+      for (let y = -treeSpacing; y < H + treeSpacing; y += treeSpacing) {
+        const ty = y + offset;
+        drawTree(roadX * 0.45, ty);
+        drawTree(roadX + roadW + (W - (roadX + roadW)) * 0.55, ty + 45);
+      }
+      // Asphalt
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(roadX, 0, roadW, H);
+      // Shoulders
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(roadX, 0, 5, H);
+      ctx.fillRect(roadX + roadW - 5, 0, 5, H);
+      // Dashed lane markers
+      ctx.strokeStyle = 'rgba(248,250,252,0.75)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([28, 28]);
+      ctx.lineDashOffset = -state.scroll;
+      for (let l = 1; l <= 2; l++) {
+        ctx.beginPath();
+        ctx.moveTo(roadX + laneW * l, 0);
+        ctx.lineTo(roadX + laneW * l, H);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    function drawTree(x, y) {
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 22);
+      ctx.lineTo(x - 16, y + 10);
+      ctx.lineTo(x + 16, y + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 22);
+      ctx.lineTo(x - 7, y - 7);
+      ctx.lineTo(x + 7, y - 7);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawVan(x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (state.slipTimer > 0) ctx.rotate(Math.sin(performance.now() * 0.025) * 0.14);
+      // Boost glow
+      if (state.boostTimer > 0) {
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 22;
+      }
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.roundRect(-26, -42, 52, 88, 12);
+      ctx.fill();
+      // Grey van body (Renault Trafic style)
+      ctx.fillStyle = '#7b8084';
+      ctx.beginPath();
+      ctx.roundRect(-24, -44, 48, 86, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Windshield
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(-19, -30, 38, 18, 4);
+      ctx.fill();
+      // Roof
+      ctx.fillStyle = '#9ca3af';
+      ctx.beginPath();
+      ctx.roundRect(-19, -8, 38, 38, 6);
+      ctx.fill();
+      // Headlights
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-18, -44, 10, 4);
+      ctx.fillRect(8, -44, 10, 4);
+      // Taillights
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-20, 38, 8, 4);
+      ctx.fillRect(12, 38, 8, 4);
+      // Label LZ
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LZ 48321', 0, 14);
+      ctx.restore();
+    }
+
+    function drawEntity(e) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      if (e.type === 'car') {
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.roundRect(-21, -36, 42, 72, 9);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-16, -20, 32, 16);
+        ctx.fillRect(-15, 10, 30, 12);
+      } else if (e.type === 'cone') {
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(0, -18); ctx.lineTo(-14, 14); ctx.lineTo(14, 14); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(-8, -2, 16, 5);
+      } else if (e.type === 'ice') {
+        ctx.fillStyle = 'rgba(125,211,252,0.75)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 24, 14, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === 'coffee') {
+        ctx.font = '32px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('☕', 0, 0);
+      } else if (e.type === 'fuel') {
+        ctx.font = '30px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⛽', 0, 0);
+      } else if (e.type === 'passenger') {
+        // Skier silhouette
+        // Skis
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-10, -20); ctx.lineTo(-10, 22);
+        ctx.moveTo(10, -20); ctx.lineTo(10, 22);
+        ctx.stroke();
+        // Jacket
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.roundRect(-13, -6, 26, 24, 8);
+        ctx.fill();
+        // Head & hat
+        ctx.fillStyle = '#f7cfb0';
+        ctx.beginPath();
+        ctx.arc(0, -14, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = e.hat;
+        ctx.beginPath();
+        ctx.arc(0, -17, 9, Math.PI, 0);
+        ctx.fill();
+        // Name tag
+        ctx.fillStyle = 'rgba(15,23,42,0.85)';
+        ctx.beginPath();
+        ctx.roundRect(-28, -42, 56, 17, 6);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(e.name, 0, -33.5);
+      }
+      ctx.restore();
+    }
+
+    function draw() {
+      drawRoad();
+      state.entities.forEach(drawEntity);
+      drawVan(state.playerX, H - 155);
+      // Snow
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      state.snow.forEach(s => {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function loop(now) {
+      if (!state.running) return;
+      const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+      state.lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // Initial frame behind start screen
+    draw();
+  </script>
+</body>
+</html>
